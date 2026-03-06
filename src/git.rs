@@ -12,15 +12,21 @@ pub fn open_repo() -> Result<Repository, String> {
     Repository::discover(&cwd).map_err(|e| format!("Not a git repository: {e}"))
 }
 
-/// Fetch all remotes with prune.
+/// Fetch all remotes with prune via git CLI (handles SSH auth properly).
 pub fn fetch_and_prune(repo: &Repository) -> Result<(), String> {
-    for remote_name in repo.remotes().map_err(|e| e.to_string())?.iter().flatten() {
-        let mut remote = repo.find_remote(remote_name).map_err(|e| e.to_string())?;
-        let mut opts = git2::FetchOptions::new();
-        opts.prune(git2::FetchPrune::On);
-        remote
-            .fetch(&[] as &[&str], Some(&mut opts), None)
-            .map_err(|e| format!("Failed to fetch {remote_name}: {e}"))?;
+    let workdir = repo
+        .workdir()
+        .ok_or("Bare repository not supported")?;
+
+    let output = std::process::Command::new("git")
+        .args(["fetch", "--all", "--prune", "--quiet"])
+        .current_dir(workdir)
+        .output()
+        .map_err(|e| format!("Failed to run git fetch: {e}"))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("git fetch failed: {stderr}"));
     }
     Ok(())
 }
@@ -60,6 +66,11 @@ pub fn list_branches(repo: &Repository) -> Result<Vec<Branch>, String> {
             Some(n) => n.to_string(),
             None => continue,
         };
+
+        // Skip main/master branches entirely.
+        if name == "main" || name == "master" {
+            continue;
+        }
 
         let is_head = head.as_deref() == Some(&name);
 
@@ -114,8 +125,8 @@ pub fn list_branches(repo: &Repository) -> Result<Vec<Branch>, String> {
             None => continue,
         };
 
-        // Skip HEAD pointers like origin/HEAD.
-        if name.ends_with("/HEAD") {
+        // Skip HEAD pointers and main/master branches.
+        if name.ends_with("/HEAD") || name.ends_with("/main") || name.ends_with("/master") {
             continue;
         }
 

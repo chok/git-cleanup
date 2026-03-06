@@ -101,6 +101,9 @@ fn draw_branch_panel(frame: &mut Frame, area: Rect, app: &App, panel: Panel) {
         Panel::Remote => app.remote_cursor,
     };
 
+    // Name column width: panel width minus prefix (6) minus ahead/behind (10) minus age (6) minus padding (2).
+    let name_width = (inner.width as usize).saturating_sub(24).max(10);
+
     if items.is_empty() {
         let msg = Paragraph::new(Line::from(Span::styled(
             "  No branches",
@@ -123,14 +126,14 @@ fn draw_branch_panel(frame: &mut Frame, area: Rect, app: &App, panel: Panel) {
         .enumerate()
         .skip(scroll_offset)
         .take(visible_height)
-        .map(|(i, item)| render_item(app, item, i == cursor && is_active))
+        .map(|(i, item)| render_item(app, item, i == cursor && is_active, name_width))
         .collect();
 
     let paragraph = Paragraph::new(lines);
     frame.render_widget(paragraph, inner);
 }
 
-fn render_item(app: &App, item: &ListItem, is_cursor: bool) -> Line<'static> {
+fn render_item(app: &App, item: &ListItem, is_cursor: bool, name_width: usize) -> Line<'static> {
     match item {
         ListItem::GroupHeader {
             group,
@@ -187,7 +190,7 @@ fn render_item(app: &App, item: &ListItem, is_cursor: bool) -> Line<'static> {
                 Span::raw("   "),
                 checkbox,
                 Span::styled(
-                    format!("{:<30}", truncate(&branch.name, 30)),
+                    format!("{:<width$}", truncate(&branch.name, name_width), width = name_width),
                     name_style,
                 ),
                 Span::styled(
